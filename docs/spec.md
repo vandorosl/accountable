@@ -1,6 +1,6 @@
 # Spec: the Accountable MVP
 
-This spec turns `docs/intent.md` into requirements and a design that can be built. The intent decides *what* and *why*; this document decides *how*. Where the two disagree, the intent wins and this spec should be fixed. Look and feel follow the brand skill (`.claude/skills/brand`), and the stack follows `docs/TECH_STACK.md`.
+This spec turns `docs/intent.md` into requirements and a design that can be built. The intent decides *what* and *why*; this document decides *how*. Where the two disagree, the intent wins and this spec should be fixed. Look and feel follow the brand skill (`.claude/skills/brand`), and the stack follows `docs/TECH_STACK.md`. The chosen visual direction is `docs/mockups/d-chosen.html` (screenshot beside it). It combines the frame and dashboard of Mockup B, the pipeline board of Mockup C, and a funnel that tapers. Section 4 describes it. Where the mockup and this text differ, this text wins.
 
 ## Concerns
 
@@ -19,6 +19,7 @@ These need a decision or awareness before building. Each one says what this spec
 11. **"Today" and time zones.** *Assumed:* "today" is the local date of the computer it runs on. The backend and the browser are on the same machine, so they agree.
 12. **"Under a second" is checked against the sample data only.** All the data is loaded into each table and searched and sorted in the browser, which is fast at this size but won't scale to thousands of records. That suits a single-user MVP. Paging on the server belongs to the later, multi-user intent.
 13. **No migrations.** The database is created from the table definitions when the file is new. *Assumed:* a schema change during the MVP is handled with `npm run seed`, which deletes the data. Alembic arrives with Supabase.
+14. **Two things in the chosen mockups were left out or bent.** Mockup B had a search box in the page header that searched everything. Search across all records isn't in the intent, so it's left out. Each table keeps its own search (S-2). Mockup C's Won and Lost columns have a dashed outline, and the brand says panels have no outline. *Assumed:* that's a deliberate exception, so closed stages look different from open ones at a glance. The outline is decoration only (1.3:1 against the page): each column's dot and name identify the stage.
 
 ## 1. Scope
 
@@ -55,7 +56,7 @@ IDs are for traceability. "Must" is required for the MVP.
 
 | ID | Requirement |
 |---|---|
-| S-1 | A left sidebar links to the five sections. The app opens on the Dashboard. Every page has its own URL, so refresh and the back button work. |
+| S-1 | A left sidebar (see 4.4) links to the five sections. The app opens on the Dashboard. Every page has its own URL, so refresh and the back button work. |
 | S-2 | Each of the Organizations, Contacts and Deals tables has a search box that matches any visible text column, headings that sort when clicked (again to reverse), an Add button, and Edit and Delete on each row. Clicking a row opens the record. |
 | S-3 | Contacts can be filtered by status: All, Lead, Qualified, Customer. The filter and search work together. |
 | S-4 | The Deals table shows name, organization, main contact, stage, value, probability, expected revenue and close date. Late deals carry a "Late" badge. |
@@ -64,8 +65,8 @@ IDs are for traceability. "Must" is required for the MVP.
 | S-7 | Deal page: details (with the Late badge when late), links to organization and main contact, and a timeline of its activities and stage changes. The stage can be changed here too. |
 | S-8 | Timelines are newest first. From a contact or deal page you can log an activity. Each activity in a timeline can be edited, deleted and, if it has a follow-up, marked done or not done. |
 | S-9 | Pipeline: six columns, New to Lost. Each column shows its deal count, total value and expected revenue. The board header shows total value and expected revenue of open deals. Figures update the moment a card moves. |
-| S-10 | A card shows deal name, organization, value, probability and close date, and a Late badge when late. Cards can be dragged to any position in any column and stay there after a refresh. Every column has an Add button that creates a deal at that stage, placed at the top. |
-| S-11 | The Dashboard has: headline figures, a line chart, a bar chart, a funnel, follow-ups (overdue and upcoming, each with a Done button) and recent activity. See 4.5. |
+| S-10 | A card shows deal name, organization, value, probability, close date and the main contact's initials, and a Late badge when late. Cards can be dragged to any position in any column and stay there after a refresh. Every column has an Add button that creates a deal at that stage, placed at the top. |
+| S-11 | The Dashboard has: headline figures, a line chart, a bar chart, a funnel, follow-ups (overdue and upcoming, each with a checkbox that marks it done) and recent activity. See 4.5. |
 | S-12 | Deleting anything asks first, in a dialog that names the record and says what happens to linked records, with numbers (for example "Its 3 contacts and 2 deals will be kept, with no organization."). |
 | S-13 | Form errors show under their field in plain words. A save that fails (server error, app not running) keeps the form open with what was typed and shows a message saying so. Nothing fails silently. |
 
@@ -199,7 +200,7 @@ The e2e tests start their own backend and frontend on ports 8100 and 5273 agains
 
 ### 4.1 Principles
 
-Calm, dense and clear, like a good financial tool. Midnight ink on a pale sea-mist page, white rounded panels without outlines, color used for meaning (stage, status, alert) rather than decoration. Numbers are set in JetBrains Mono so columns line up. No gradients, no single-edge borders, no top rules.
+Calm, dense and clear, like a good financial tool. A Midnight sidebar frames the app; inside it, Midnight ink on a pale sea-mist page, white rounded panels without outlines, color used for meaning (stage, status, alert) rather than decoration. Numbers are set in JetBrains Mono so columns line up. No gradients, no single-edge borders, no top rules.
 
 ### 4.2 Color tokens
 
@@ -243,7 +244,13 @@ Light tints (the color at about 15% on white) are used behind badges, with the `
 
 ### 4.4 Layout and shared pieces
 
-- **Frame:** a fixed sidebar (232px) on the page background with the Accountable wordmark, the tagline "Sales, kept in order" in Instrument Serif, and the five sections with icons. The current section has a white rounded pill. The content area holds a page header (title on the left, main action on the right) above panels on a 12-column grid with 24px gaps. Designed for 1280–1920px wide. Below 1280 the dashboard grid drops to two columns.
+- **Frame:** a fixed Midnight (`--ink`) sidebar, 232px wide and full height. It holds:
+  - the Accountable wordmark in white, with a small Sea Green mark;
+  - the tagline "Sales, kept in order" in Instrument Serif, in Sea Mist;
+  - the five sections with icons, in Sea Mist (8.3:1). The current section is a Sea Green rounded rectangle (10px radius) with Midnight text (6.4:1);
+  - at the bottom, a small reminder card on a faint Sea Mist tint (8% opacity): "2 follow-ups overdue", with the date of the oldest. It's hidden when nothing is overdue, and clicking it opens the Dashboard.
+  
+  The content area sits on the page background with 24–28px padding. It holds a page header (title and, on the Dashboard, today's date on the left; main actions on the right) above the page's panels. Designed for 1280–1920px wide.
 - **Panels and cards:** white, 12px radius (cards 10px), 20–24px padding, a very soft shadow (`0 1px 2px rgba(7,59,76,.06)`) to lift them off the page with no outline.
 - **Buttons:** primary Sea Green with Midnight text; secondary white with Midnight text; delete Raspberry text shade with white text. 36px high, 8px radius.
 - **Focus:** a 2px Cerulean ring with 2px offset on everything focusable.
@@ -254,15 +261,21 @@ Light tints (the color at about 15% on white) are used behind badges, with the `
 
 ### 4.5 Dashboard
 
-Top to bottom, on the 12-column grid:
+Two columns: a main column that flexes, and a 372px rail on the right, with 20px gaps. Below 1280px the rail moves under the main column. Header actions: "Log activity" (secondary) and "Add deal" (primary).
 
-1. **Headline figures** (four tiles, 3 columns each): Open pipeline (USD), Expected revenue (USD), Won this month (USD, with the number of deals), Win rate over the last 12 months (won ÷ won and lost, by close date).
-2. **Revenue won** (line chart, 8 columns): revenue won per month for the last 12 months, by close date, a Sea Green line with dots. Hovering shows month, revenue and number of deals.
-   **Pipeline by stage** (4 columns): one horizontal stacked bar of open value by stage in the stage colors, with a list below of each stage's count, value and expected revenue. Clicking a stage opens the Pipeline.
-3. **Deals won and lost** (bar chart, 6 columns): per month for 12 months, won in Sea Green and lost in slate, side by side.
-   **Funnel** (6 columns): five decreasing horizontal bars, New to Won, each the total value of the deals created in the last 12 months that reached that stage (Concern 8), labeled with value and the share of New.
-4. **Follow-ups** (6 columns): Overdue first (Raspberry badge), then upcoming by date. Each row shows the type icon, description, linked contact or deal, date and a Done button. Marking one done takes it off the list straight away, with an Undo in the toast.
-   **Recent activity** (6 columns): the last 12 activities and stage changes, newest first, each linking to its record.
+**Main column, top to bottom:**
+
+1. **Headline figures:** one white panel holding four figures side by side, separated by space only (no dividers): Open pipeline (USD), Expected revenue (USD), Won this month (USD, with the number of deals), Win rate over the last 12 months (won ÷ won and lost, by close date). Each has a small label, the figure in JetBrains Mono 28px, and one muted line under it.
+2. **Revenue won** (full width of the column): revenue won per month for the last 12 months, by close date. A Sea Green line with white dots over a flat Sea Green tint at 12% (a solid fill, no gradient), with the latest value labeled at the end of the line. Hovering shows a white tooltip with month, revenue and number of deals.
+3. Two panels side by side:
+   - **Pipeline by stage:** one horizontal stacked bar of open value by stage in the stage colors, with a list below of each stage's count, value and expected revenue. Clicking a stage opens the Pipeline.
+   - **Funnel:** a funnel drawn top down. It's five stacked trapezoids, New to Won, centered on one axis, each in its stage color with a 4px gap between. Each trapezoid's top edge is as wide as its stage's value, and its bottom edge as wide as the next stage's value, so the shape narrows continuously. Won ends in a short spout. A narrow stage is never drawn under 44px wide, so it stays visible. Labels sit to the right of each band: the stage name (600), the value in full in JetBrains Mono, and the share of New. The value is the total value of the deals created in the last 12 months that reached that stage (Concern 8). Drawn as SVG.
+4. **Deals won and lost** (full width of the column): a bar chart per month for 12 months, won in Sea Green and lost in slate, side by side, with a legend top right.
+
+**Rail, top to bottom:**
+
+1. **Follow-ups:** the panel head shows "N overdue" as a Raspberry badge and "N upcoming" as a neutral chip. Overdue items come first, then upcoming ones by date. Each row: a checkbox (labelled "Mark done" for screen readers), the type icon, the description (cut off with an ellipsis if long), the linked contact or deal with its kind, and on the right the date, with an "Overdue" badge above it when overdue. Ticking the checkbox takes the row off the list straight away, with an Undo in the toast.
+2. **Recent activity:** the last 12 activities and stage changes, newest first, each linking to its record. Stage changes are one quieter line with two stage dots.
 
 Charts follow the dataviz skill when built: no 3D, light grid, direct labels where they fit, the same stage colors everywhere.
 
@@ -278,9 +291,28 @@ Timeline items: a type icon in a small tinted circle on a thin vertical line, th
 
 ### 4.8 Pipeline
 
-A header with the open totals (value and expected revenue, both USD). Below, six columns side by side, each a rounded area slightly darker than the page (`#E6EDEF`) with a head (stage dot, name, count, value, expected revenue) and a "+ Add deal" button. Columns scroll on their own when long. On narrower screens the board scrolls sideways.
+**Header**, in one row:
+- the title on the left;
+- a white summary panel in the middle, with:
+  - a thin stacked bar of open value by stage;
+  - below it, each open stage's dot, name and compact value;
+  - on the right, the open totals: value and expected revenue, both USD;
+- "Add deal" on the right.
 
-Cards are white, with the deal name (600), organization (muted), value in mono, probability, close date, and the Late badge when late. While dragging, the card lifts with a stronger shadow and a placeholder shows where it will land.
+**Board:** six columns side by side:
+- New to Negotiation share the width equally, with a minimum of 176px each. Won and Lost are fixed at 184px.
+- The four open columns are rounded areas (14px radius) slightly darker than the page (`#E6EDEF`). Won and Lost have no fill and a 2px dashed Sea Mist outline instead (Concern 14), so closed deals look set apart.
+- Each column head shows the stage dot, name and count, then the total value and, for open stages, the expected revenue.
+- Open columns end with a "+ Add deal" button on a translucent white background.
+- Columns scroll on their own when long. When the window is too narrow for the minimum widths, the board scrolls sideways.
+
+**Cards** (white, 10px radius, soft shadow; no shadow in Won and Lost), top to bottom:
+1. the deal name (600) and the organization (muted);
+2. the value in mono on the left, the probability on the right;
+3. a small round avatar with the main contact's initials (empty when there's none), then the close date. The date turns Raspberry when the deal is late;
+4. the Late badge on its own line, when late.
+
+While dragging, the card lifts with a stronger shadow, and a dashed Cerulean placeholder shows where it will land.
 
 ## 5. Sample data
 
@@ -311,6 +343,6 @@ The manual pass in success criterion 9 is still needed after all of this passes.
 | 4 Pipeline drag, probability, close date, order, totals, late | R-5 to R-9, S-9, S-10, 3.4 |
 | 5 Activities, timelines, follow-ups | R-8, R-10, R-16, S-8, S-11 |
 | 6 Dashboard figures match | 4.5, pytest dashboard tests |
-| 7 Brand and a stunning dashboard | 4, 4.5 |
+| 7 Brand and a stunning dashboard | 4, 4.5, `docs/mockups/d-chosen.html` |
 | 8 Speed, keyboard, empty states, no silent failures | Q-1 to Q-3, S-13 |
 | 9 Used end to end by a person | 6 (manual pass) |
