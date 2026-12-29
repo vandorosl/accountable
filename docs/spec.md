@@ -93,7 +93,9 @@ backend/
     main.py             FastAPI app, routers, error handlers
     db.py               engine, metadata, tables, create-if-new
     schemas.py          Pydantic models for requests and responses
-    rules.py            stage defaults, move logic, late/overdue
+    rules.py            stage defaults, move logic, late/overdue, today()
+    queries.py          shared reads: list rows, timelines, follow-ups
+    errors.py           the one error shape and plain-word messages
     routers/            organizations, contacts, deals, activities, pipeline, dashboard
     seed.py             sample data; `python -m accountable.seed`
   tests/                pytest
@@ -104,7 +106,7 @@ frontend/
     pages/              Dashboard, Organizations, Contacts, Deals, Pipeline, record pages
     styles/             tokens.css, base.css
   vite.config.ts        /api proxied to the backend
-e2e/                    Playwright tests and config
+e2e/                    Playwright tests and config (their database is in e2e/.tmp/)
 data/                   accountable.db (git-ignored)
 ```
 
@@ -130,7 +132,7 @@ Popular, well-supported choices, as the stack asks.
 | Running both servers | concurrently |
 | Tests | Vitest + Testing Library, pytest + FastAPI TestClient, Playwright Test |
 
-Styling is plain CSS with custom properties (`tokens.css`) and CSS modules. No CSS framework is needed for this amount of UI.
+Styling is plain CSS with custom properties: `tokens.css`, `base.css` and `app.css`. No CSS framework is needed for this amount of UI.
 
 ### 3.3 Data model
 
@@ -171,7 +173,7 @@ JSON under `/api`. Errors use one shape: `{"detail": "...", "fields": {"email": 
 | `GET /pipeline` | The six columns in order, with cards and each column's count, value and expected revenue, plus open totals. |
 | `POST /activities`, `PATCH/DELETE /activities/{id}` | `PATCH` also sets `done`. |
 | `GET /dashboard` | Everything the dashboard shows, in one request (see 4.5). |
-| `GET /meta` | Stages with their default probabilities and colors, statuses, today's date. |
+| `GET /meta` | Stages with their default probabilities, statuses, today's date, and the number of overdue follow-ups with the oldest date (for the sidebar reminder). |
 
 Timeline items carry a `kind` (`activity` or `stage_change`) so the frontend draws them differently. Status codes: 201 for create, 204 for delete, 404 for unknown ids, 422 for validation (with `fields`), and 409 for a duplicate email (also with `fields`).
 
@@ -195,6 +197,8 @@ Validation lives in Pydantic on the backend, which is the authority, and the sam
 | `npm run seed` | Deletes and recreates the database with fresh sample data. Asks no questions. |
 
 The e2e tests start their own backend and frontend on ports 8100 and 5273 against a temporary database, using Playwright's `webServer` option and `channel: "chrome"`.
+
+"Today" comes from one function, `rules.today()`, which is the computer's date unless `ACCOUNTABLE_TODAY=YYYY-MM-DD` is set. Only the tests set it, so their late deals, overdue follow-ups and monthly figures are the same on any day. `npm run seed` drops and recreates the tables in place, so it works while the app is running.
 
 ## 4. Visual design
 
@@ -224,7 +228,9 @@ Calm, dense and clear, like a good financial tool. A Midnight sidebar frames the
 | `--sea-mist` | `#CDD8DB` | New stage, neutral chips |
 | `--slate` | `#5B7A85` | Lost stage |
 
-Light tints (the color at about 15% on white) are used behind badges, with the `-text` shade as the label.
+Light tints (the color at about 15% on white) are used behind badges, with the `-text` shade as the label. Each pair passes 4.5:1. Cerulean's tint is a little lighter (`#E4F3F8`) for that reason.
+
+Form fields are controls, not panels, so they have a 1px `#78919A` outline (3.3:1), which WCAG asks of a control's edge.
 
 **Stages:** New `--sea-mist`, Qualified `--cerulean`, Proposal `--marigold`, Negotiation `--coral`, Won `--sea-green`, Lost `--slate`. On cards and column heads this shows as a colored dot and chip, never a colored edge.
 
