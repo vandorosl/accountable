@@ -137,6 +137,16 @@ def _sqlite_pragmas(dbapi_connection, _record):
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
+    # Python's sqlite3 only starts a transaction at the first write, so what a request
+    # reads before writing (a column's order, whether an email is taken) could change
+    # underneath it. Turn that off and start every transaction ourselves (below).
+    dbapi_connection.isolation_level = None
+
+
+@event.listens_for(Engine, "begin")
+def _begin_immediate(conn):
+    # Take the write lock up front, so one request's reads and writes happen as one step.
+    conn.exec_driver_sql("BEGIN IMMEDIATE")
 
 
 _engine: Engine | None = None

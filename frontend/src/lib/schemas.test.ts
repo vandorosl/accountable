@@ -22,6 +22,10 @@ describe("form rules match the backend", () => {
     expect(firstError(dealSchema.safeParse({ ...deal, value: "-5" }), "value")).toBe("The value can't be negative.");
     expect(dealSchema.safeParse({ ...deal, value: "$48,200.50" }).success).toBe(true);
   });
+  it("allows commas only between groups of three digits (review N-18)", () => {
+    for (const ok of ["48,200", "1,234,567.89", "48200", "999"]) expect(dealSchema.safeParse({ ...deal, value: ok }).success, ok).toBe(true);
+    for (const bad of ["1,2,3", "48,20", ",200", "1,,000"]) expect(dealSchema.safeParse({ ...deal, value: bad }).success, bad).toBe(false);
+  });
   it("keeps probability between 0 and 100", () => {
     expect(firstError(dealSchema.safeParse({ ...deal, probability: "101" }), "probability")).toBe("Enter a probability from 0% to 100%.");
     expect(firstError(dealSchema.safeParse({ ...deal, probability: "-1" }), "probability")).toBe("Enter a probability from 0% to 100%.");

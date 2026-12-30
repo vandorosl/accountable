@@ -4,7 +4,7 @@ from sqlalchemy import delete, insert, select, update
 from .. import queries, rules
 from ..db import contacts, deals, get_engine, organizations
 from ..errors import not_found
-from ..schemas import OrganizationCreate, OrganizationUpdate
+from ..schemas import PathId, OrganizationCreate, OrganizationUpdate
 
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
@@ -38,7 +38,7 @@ def create_organization(body: OrganizationCreate):
 
 
 @router.get("/{org_id}")
-def get_organization(org_id: int):
+def get_organization(org_id: PathId):
     with get_engine().connect() as conn:
         org = _one(conn, org_id)
         org["contacts"] = queries.contact_rows(conn, contacts.c.organization_id == org_id)
@@ -52,7 +52,7 @@ def get_organization(org_id: int):
 
 
 @router.patch("/{org_id}")
-def update_organization(org_id: int, body: OrganizationUpdate):
+def update_organization(org_id: PathId, body: OrganizationUpdate):
     data = body.model_dump(exclude_unset=True)
     with get_engine().begin() as conn:
         _exists(conn, org_id)
@@ -66,7 +66,7 @@ def update_organization(org_id: int, body: OrganizationUpdate):
 
 
 @router.delete("/{org_id}", status_code=204)
-def delete_organization(org_id: int):
+def delete_organization(org_id: PathId):
     with get_engine().begin() as conn:
         _exists(conn, org_id)
         conn.execute(delete(organizations).where(organizations.c.id == org_id))

@@ -49,7 +49,8 @@ def now() -> datetime:
 
 
 def expected_cents(value_cents: int, probability: int) -> int:
-    return round(value_cents * probability / 100)
+    """Value times probability, to the nearest cent, halves rounded up."""
+    return (value_cents * probability + 50) // 100
 
 
 def is_late(stage: str, close_date: date | None, on: date | None = None) -> bool:
@@ -163,26 +164,18 @@ def move_deal(conn: Connection, deal_id: int, stage: str, index: int) -> dict:
 
 
 def update_deal(conn: Connection, deal_id: int, data: dict) -> None:
-    """Apply an edit. A new stage behaves like a move to the top of that column.
-
-    A probability sent along with a new stage is kept only if it differs from the
-    old one, which means the person set it by hand in the same edit.
+    """Apply an edit. A new stage does exactly what a move to the top of that column does
+    (spec 3.4): the stage's default probability, and today's close date for Won or Lost.
+    A probability or close date sent along with a new stage is ignored; either can be
+    edited afterwards. Without a stage change, both are saved as given.
     """
     deal = conn.execute(select(deals).where(deals.c.id == deal_id)).mappings().one()
     data = dict(data)
     new_stage = data.pop("stage", None)
-    stage_changed = new_stage is not None and new_stage != deal["stage"]
-    hand_probability = data.get("probability")
-
-    if stage_changed:
+    if new_stage is not None and new_stage != deal["stage"]:
         data.pop("probability", None)
+        data.pop("close_date", None)
         move_deal(conn, deal_id, new_stage, 0)
-        if hand_probability is not None and hand_probability != deal["probability"]:
-            data["probability"] = hand_probability
-        if new_stage in CLOSED_STAGES and "close_date" in data:
-            # Moving to Won or Lost sets today, unless a different date was typed.
-            if data["close_date"] == deal["close_date"]:
-                data.pop("close_date")
     if data:
         data["updated_at"] = now()
         conn.execute(update(deals).where(deals.c.id == deal_id).values(**data))

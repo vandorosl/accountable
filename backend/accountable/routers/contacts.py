@@ -4,7 +4,7 @@ from sqlalchemy import delete, func, insert, select, update
 from .. import queries, rules
 from ..db import activities, contacts, deals, get_engine, organizations
 from ..errors import ApiError, invalid, not_found
-from ..schemas import ContactCreate, ContactUpdate, Status
+from ..schemas import PathId, ContactCreate, ContactUpdate, Status
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
 
@@ -51,7 +51,7 @@ def create_contact(body: ContactCreate):
 
 
 @router.get("/{contact_id}")
-def get_contact(contact_id: int):
+def get_contact(contact_id: PathId):
     with get_engine().connect() as conn:
         contact = _one(conn, contact_id)
         contact["deals"] = queries.deal_rows(conn, deals.c.main_contact_id == contact_id)
@@ -64,7 +64,7 @@ def get_contact(contact_id: int):
 
 
 @router.patch("/{contact_id}")
-def update_contact(contact_id: int, body: ContactUpdate):
+def update_contact(contact_id: PathId, body: ContactUpdate):
     data = body.model_dump(exclude_unset=True)
     with get_engine().begin() as conn:
         _one(conn, contact_id)
@@ -81,7 +81,7 @@ def update_contact(contact_id: int, body: ContactUpdate):
 
 
 @router.delete("/{contact_id}", status_code=204)
-def delete_contact(contact_id: int):
+def delete_contact(contact_id: PathId):
     with get_engine().begin() as conn:
         _one(conn, contact_id)
         conn.execute(delete(contacts).where(contacts.c.id == contact_id))

@@ -200,6 +200,7 @@ def load_sample_data(conn: Connection) -> None:
 
     # Deals, each with a stage history leading to its stage.
     positions = {s: 0 for s in rules.STAGES}
+    stage_sizes = {s: sum(d[2] == s for d in DEALS) for s in rules.STAGES}
     deal_rows = []
     for name, org_index, stage, dollars, close_offset, reached in DEALS:
         close = day(close_offset)
@@ -234,7 +235,11 @@ def load_sample_data(conn: Connection) -> None:
             "organization_id": org_ids[org_index],
             "main_contact_id": contact["id"] if contact else None,
             "stage": stage,
-            "position": positions[stage],
+            # Open columns keep the list's order. Won and Lost show the most recent first,
+            # as they would after moving each deal there when it closed.
+            "position": stage_sizes[stage] - 1 - positions[stage]
+            if stage in rules.CLOSED_STAGES
+            else positions[stage],
             "value_cents": dollars * 100,
             "probability": rules.DEFAULT_PROBABILITY[stage],
             "close_date": close,

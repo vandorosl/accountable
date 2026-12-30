@@ -51,7 +51,8 @@ def build_dashboard(conn) -> dict:
 
     won_12 = sum(m["won_count"] for m in by_month.values())
     lost_12 = sum(m["lost_count"] for m in by_month.values())
-    win_rate = round(100 * won_12 / (won_12 + lost_12)) if won_12 + lost_12 else None
+    # Halves round up, as everywhere else in the app (12.5% is 13%, not 12%).
+    win_rate = (200 * won_12 + won_12 + lost_12) // (2 * (won_12 + lost_12)) if won_12 + lost_12 else None
 
     pipeline_by_stage = []
     for stage in rules.OPEN_STAGES:

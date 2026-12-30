@@ -72,3 +72,24 @@ test("Escape cancels a keyboard move", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("column-new")).toContainText("Bookkeeping integration");
 });
+
+test("Enter on a card being moved doesn't open the deal (review I-1)", async ({ page }) => {
+  await page.goto("/pipeline");
+  const card = page.locator("article.card").filter({ hasText: "Store analytics trial" });
+  await card.focus();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(150);
+  await expect(page).toHaveURL(/\/pipeline$/);
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("column-qualified")).toContainText("Store analytics trial");
+  await expect(page).toHaveURL(/\/pipeline$/);
+
+  // Once it's dropped, Enter opens it as usual.
+  await page.locator("article.card").filter({ hasText: "Store analytics trial" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Store analytics trial", level: 1 })).toBeVisible();
+});

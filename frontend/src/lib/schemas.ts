@@ -26,7 +26,8 @@ export const contactSchema = z.object({
 });
 export type ContactForm = z.infer<typeof contactSchema>;
 
-const money = /^\$?\s*-?[\d,]*(\.\d{0,2})?$/;
+// Commas only between groups of three digits: "48,200" or "48200", not "1,2,3".
+const money = /^\$?\s*-?(\d{1,3}(,\d{3})+|\d*)(\.\d{0,2})?$/;
 
 export const dealSchema = z.object({
   name: requiredName("Enter the deal's name."),

@@ -72,6 +72,15 @@ test.describe("with no data", () => {
     await page.goto("/");
     await expect(page.getByText("Nothing to follow up in the next two weeks.")).toBeVisible();
     await expect(page.getByText("Nothing has happened yet. Log an activity to see it here.")).toBeVisible();
+    // Every empty dashboard panel offers a way to add what it would show (spec Q-3).
+    for (const panel of ["Revenue won", "Pipeline by stage", "Funnel", "Deals won and lost"]) {
+      await expect(page.getByRole("region", { name: panel }).getByRole("button", { name: "Add deal" })).toBeVisible();
+    }
+    for (const panel of ["Follow-ups", "Recent activity"]) {
+      await expect(page.getByRole("region", { name: panel }).getByRole("button", { name: "Log activity" })).toBeVisible();
+    }
+    await page.getByRole("region", { name: "Funnel" }).getByRole("button", { name: "Add deal" }).click();
+    await expect(page.getByRole("dialog", { name: "Add deal" })).toBeVisible();
     await expect(page.getByTestId("kpi-winrate")).toHaveText("–");
   });
 });

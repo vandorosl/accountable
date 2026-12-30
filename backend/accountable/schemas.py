@@ -1,37 +1,55 @@
 """Request models and their validation rules. Messages are shown to people as they are."""
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from email_validator import EmailNotValidError, validate_email
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from fastapi import Path
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Stage = Literal["new", "qualified", "proposal", "negotiation", "won", "lost"]
 Status = Literal["lead", "qualified", "customer"]
 ActivityType = Literal["note", "call", "email"]
 
+# The largest whole number a browser holds exactly (2^53 - 1). It's also well inside
+# what SQLite stores, so a bigger number gets a message instead of a server error.
+MAX_INT = 2**53 - 1
+# $10 trillion, in cents.
+MAX_VALUE_CENTS = 10**15
+# The longest text any field takes: room for long notes, but not megabytes.
+MAX_TEXT = 10_000
+Id = Annotated[int, Field(le=MAX_INT)]
+# An id in a URL. One too big to exist answers 404 (see errors.validation_handler).
+PathId = Annotated[int, Path(le=MAX_INT)]
+
 
 class Model(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="ignore")
+    model_config = ConfigDict(str_strip_whitespace=True, extra="ignore", str_max_length=MAX_TEXT)
 
 
-def _required_text(value: str | None, message: str) -> str:
+# These run before type checking. Anything that isn't text is passed on unchanged,
+# so the type check answers "Enter text." instead of the server failing.
+
+
+def _required_text(value, message: str):
+    if not isinstance(value, str) and value is not None:
+        return value
     if value is None or not value.strip():
         raise ValueError(message)
     return value.strip()
 
 
-def _optional_text(value: str | None) -> str | None:
-    if value is None:
-        return None
+def _optional_text(value):
+    if not isinstance(value, str):
+        return value
     value = value.strip()
     return value or None
 
 
-def _email(value: str | None) -> str | None:
+def _email(value):
     value = _optional_text(value)
-    if value is None:
-        return None
+    if not isinstance(value, str):
+        return value
     try:
         validate_email(value, check_deliverability=False)
     except EmailNotValidError:
@@ -71,7 +89,7 @@ class ContactCreate(Model):
     email: str | None = None
     phone: str | None = None
     job_title: str | None = None
-    organization_id: int | None = None
+    organization_id: Id | None = None
     status: Status = "lead"
 
     @field_validator("name", mode="before")
@@ -100,8 +118,8 @@ class ContactUpdate(ContactCreate):
 
 class DealCreate(Model):
     name: str
-    organization_id: int | None = None
-    main_contact_id: int | None = None
+    organization_id: Id | None = None
+    main_contact_id: Id | None = None
     stage: Stage = "new"
     value_cents: int = 0
     probability: int | None = None
@@ -117,6 +135,8 @@ class DealCreate(Model):
     def _value(cls, v):
         if v is not None and v < 0:
             raise ValueError("The value can't be negative.")
+        if v is not None and v > MAX_VALUE_CENTS:
+            raise ValueError("Enter a value under $10 trillion.")
         return v
 
     @field_validator("probability")
@@ -141,7 +161,7 @@ class DealUpdate(DealCreate):
 
 class DealMove(Model):
     stage: Stage
-    index: int = 0
+    index: Id = 0
 
 
 # Activities
@@ -149,8 +169,8 @@ class DealMove(Model):
 
 class ActivityCreate(Model):
     type: ActivityType = "note"
-    contact_id: int | None = None
-    deal_id: int | None = None
+    contact_id: Id | None = None
+    deal_id: Id | None = None
     description: str
     occurred_at: datetime | None = None
     follow_up_date: date | None = None

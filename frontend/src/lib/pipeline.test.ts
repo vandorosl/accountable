@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Deal, Pipeline } from "../api/types";
-import { moveCard, totals } from "./pipeline";
+import { expectedCents, moveCard, putBack, totals } from "./pipeline";
 import { STAGES, type Stage } from "./stages";
 
 const TODAY = "2026-06-15";
@@ -69,5 +69,27 @@ describe("moving a card on the board", () => {
 
   it("clamps the index", () => {
     expect(col(moveCard(start, 1, "proposal", 99, TODAY), "proposal").deals.map((d) => d.id)).toEqual([3, 1]);
+  });
+});
+
+describe("expected revenue", () => {
+  it("rounds halves up, and a group adds up to its cards", () => {
+    expect(expectedCents(250, 1)).toBe(3);
+    expect(expectedCents(350, 1)).toBe(4);
+    const ds = [deal(1, "new", 250, 1), deal(2, "new", 250, 1)];
+    expect(totals(ds).expected_revenue_cents).toBe(6);
+  });
+});
+
+describe("putBack", () => {
+  it("undoes one move without undoing a later one, and keeps a hand-set probability", () => {
+    const start = board([deal(1, "new", 10_000_00, 12), deal(2, "new", 20_000_00, 5)]);
+    const original = start.columns[0].deals[0];
+    const afterA = moveCard(start, 1, "won", 0, TODAY);
+    const afterB = moveCard(afterA, 2, "qualified", 0, TODAY);
+    const undone = putBack(afterB, original, 0, TODAY);
+    expect(undone.columns.find((c) => c.stage === "new")!.deals.map((d) => [d.id, d.probability])).toEqual([[1, 12]]);
+    expect(undone.columns.find((c) => c.stage === "qualified")!.deals.map((d) => d.id)).toEqual([2]);
+    expect(undone.columns.find((c) => c.stage === "won")!.count).toBe(0);
   });
 });

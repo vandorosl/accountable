@@ -97,6 +97,8 @@ test.describe("when a move can't be saved", () => {
     await expect(column(page, "qualified")).toContainText("Warehouse scanners");
     await expect(column(page, "negotiation")).not.toContainText("Warehouse scanners");
     await expect(page.getByTestId("count-qualified")).toHaveText("5");
+    // No "moved" toast for a move that wasn't saved (review I-3).
+    await expect(toast(page, "Warehouse scanners moved to Negotiation")).toHaveCount(0);
   });
 });
 
@@ -119,4 +121,32 @@ test("late cards stand out", async ({ page }) => {
   await page.goto("/pipeline");
   await expect(card(page, "Client document vault")).toContainText("Late");
   await expect(card(page, "Route planning licence")).not.toContainText("Late");
+});
+
+test.describe("two moves at once (review I-8)", () => {
+  test.use({ allowedConsole: [/Failed to load resource/] });
+
+  test("the first move still reports its own failure and goes back", async ({ page }) => {
+    await page.goto("/pipeline");
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    await page.route("**/api/deals/*/move", async (route) => {
+      calls += 1;
+      if (calls === 1) {
+        await held;
+        await route.fulfill({ status: 500, body: "boom" });
+      } else {
+        await route.continue();
+      }
+    });
+    await drag(page, card(page, "Warehouse scanners"), column(page, "negotiation"));
+    await drag(page, card(page, "Fleet tracking pilot"), column(page, "qualified"));
+    await expect(toast(page, "Fleet tracking pilot moved to Qualified")).toBeVisible();
+    release();
+    await expect(toast(page, /Couldn't move Warehouse scanners/)).toBeVisible();
+    await expect(column(page, "qualified")).toContainText("Warehouse scanners");
+    await expect(column(page, "negotiation")).not.toContainText("Warehouse scanners");
+    await expect(column(page, "qualified")).toContainText("Fleet tracking pilot");
+  });
 });

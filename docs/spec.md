@@ -6,7 +6,7 @@ This spec turns `docs/intent.md` into requirements and a design that can be buil
 
 These need a decision or awareness before building. Each one says what this spec assumes until someone decides otherwise.
 
-1. **`docs/BRAND.md` no longer exists.** `AGENTS.md` and the intent still point to it. The brand now lives only in the brand skill (`.claude/skills/brand/SKILL.md`). *Assumed:* the skill is the source of truth. `AGENTS.md` should be updated, or `BRAND.md` restored.
+1. **`docs/BRAND.md` no longer exists.** The brand now lives only in the brand skill (`.claude/skills/brand/SKILL.md`). *Settled:* the skill is the source of truth, and `AGENTS.md` points to it.
 2. **The brand's alert and information colors fail contrast with white text.** Raspberry `#EF476F` on white text measures 3.6:1 and Cerulean `#118AB2` 4.0:1, both below the 4.5:1 that the intent's "readable contrast" needs for normal text. Sea Green and Marigold are 1.9:1 and 1.6:1 on white, as the brand already warns. *Assumed:* the brand colors are used as given for fills, large text and chart marks, and darker text shades are added for small text (see *Color tokens*). All of them pass 4.5:1.
 3. **Six pipeline stages, five brand accents.** The brand orders its accents for three to five items side by side, and Raspberry also means "alert". *Assumed:* stage colors follow meaning rather than the brand's order. Won is Sea Green and Lost is a muted slate. Raspberry is kept for late deals, overdue follow-ups and deleting, so it always means "look at this".
 4. **"No internet connection" rules out loading fonts from Google Fonts at run time.** *Assumed:* the three typefaces are bundled with the app through the `@fontsource` npm packages, so they come from Google Fonts at install time only.
@@ -65,7 +65,7 @@ IDs are for traceability. "Must" is required for the MVP.
 | S-7 | Deal page: details (with the Late badge when late), links to organization and main contact, and a timeline of its activities and stage changes. The stage can be changed here too. |
 | S-8 | Timelines are newest first. From a contact or deal page you can log an activity. Each activity in a timeline can be edited, deleted and, if it has a follow-up, marked done or not done. |
 | S-9 | Pipeline: six columns, New to Lost. Each column shows its deal count, total value and expected revenue. The board header shows total value and expected revenue of open deals. Figures update the moment a card moves. |
-| S-10 | A card shows deal name, organization, value, probability, close date and the main contact's initials, and a Late badge when late. Cards can be dragged to any position in any column and stay there after a refresh. Every column has an Add button that creates a deal at that stage, placed at the top. |
+| S-10 | A card shows deal name, organization, value, probability, close date and the main contact's initials, and a Late badge when late. Cards can be dragged to any position in any column and stay there after a refresh. Every open column (New to Negotiation) has an Add button that creates a deal at that stage, placed at the top. Won and Lost have none: a deal gets there by being closed (4.8). |
 | S-11 | The Dashboard has: headline figures, a line chart, a bar chart, a funnel, follow-ups (overdue and upcoming, each with a checkbox that marks it done) and recent activity. See 4.5. |
 | S-12 | Deleting anything asks first, in a dialog that names the record and says what happens to linked records, with numbers (for example "Its 3 contacts and 2 deals will be kept, with no organization."). |
 | S-13 | Form errors show under their field in plain words. A save that fails (server error, app not running) keeps the form open with what was typed and shows a message saying so. Nothing fails silently. |
@@ -76,10 +76,24 @@ IDs are for traceability. "Must" is required for the MVP.
 |---|---|
 | Q-1 | With the sample data, each screen shows its content and responds to actions in under a second on a normal laptop. |
 | Q-2 | Everything works from the keyboard, the pipeline included, with a visible focus ring. Text meets WCAG AA contrast (4.5:1, or 3:1 for large text and UI shapes). |
-| Q-3 | Empty tables, timelines, columns and dashboard panels show a short line and a button to add the first record. |
+| Q-3 | Empty tables, timelines, columns and dashboard panels show a short line and a button to add the first record. Empty Won and Lost columns invite a drop instead, as they have no Add button (S-10). |
 | Q-4 | Data survives a refresh and a restart. `npm run seed` replaces it with fresh sample data. |
 | Q-5 | No errors in the browser console during normal use. |
 | Q-6 | Runs on Mac, Linux and Windows, offline. |
+
+### 2.4 Small additions
+
+Built along the way and kept, because each makes an action above easier without adding scope:
+
+- A "Page not found" screen for unknown addresses, with a link to the Dashboard.
+- On an organization page, "Add contact" and "Add deal" on its linked lists (filled in with the organization), and "Log activity" on its empty timeline.
+- On a contact page, "Add deal" on its "Deals as main contact" list (filled in with the contact and their organization).
+- A "Clear search" button on a table whose search finds nothing.
+- An "Open deal" item in each card's "Move to…" menu.
+- The Contacts status filter is kept in the address (`?status=`), and each filter shows its count.
+- Deleting an activity asks first, saying "This can't be undone."
+- A website saved without `https://` links to `https://` plus what was typed. One with any other scheme is shown as plain text, not a link.
+- `npm run typecheck` type-checks the frontend.
 
 ## 3. Technical design
 
@@ -148,7 +162,7 @@ All ids are integers. Times are stored in ISO 8601, local time. Money is stored 
 
 **stage_changes**: `id`, `deal_id` → deals (`CASCADE`), `from_stage` (null for the creation), `to_stage`, `changed_at`
 
-SQLite foreign keys are switched on for every connection (`PRAGMA foreign_keys=ON`), so the database applies R-13 to R-15 on its own. Indexes on every foreign key, on `(stage, position)` and on `follow_up_date`.
+SQLite foreign keys are switched on for every connection (`PRAGMA foreign_keys=ON`), so the database applies R-13 to R-15 on its own. Every write transaction starts with `BEGIN IMMEDIATE`, so two moves at once can't read a column before the other has renumbered it. These two statements are the only raw SQL: SQLAlchemy Core has no construct for either. Indexes on every foreign key, on `(stage, position)` and on `follow_up_date`.
 
 The database file is `data/accountable.db` by default, or whatever `ACCOUNTABLE_DB` names. Tests point it at a temporary file. When the file is new, the tables are created and the sample data loaded.
 
@@ -156,7 +170,8 @@ The database file is `data/accountable.db` by default, or whatever `ACCOUNTABLE_
 
 - **Create deal:** probability = stage default unless given, position = top of its column (all others in the column move down one), and a `stage_changes` row with `from_stage` null.
 - **Move deal** (`POST /api/deals/{id}/move` with `stage` and `index`): in one transaction, remove the deal from its column, insert it at `index` in the target column, and renumber both columns `0..n-1`. If the stage changed: set the stage default probability, set close date to today for Won or Lost, and add a `stage_changes` row. The response is the updated deal and the new order of both columns.
-- **Edit deal** with a new stage (from the form or the deal page) does the same as a move to the top of the new column. Editing the probability by hand without changing stage just saves it.
+- **Edit deal** with a new stage (from the form or the deal page) does the same as a move to the top of the new column. A probability or close date sent with the new stage is ignored, so the form shows the values the stage brings and locks those two fields until it is saved. Editing the probability by hand without changing stage just saves it.
+- **Create deal at Won or Lost** with no close date sets it to today, as a move there would. The add form suggests a close date 30 days ahead for an open stage and today for Won or Lost, and follows the stage until the date is typed over.
 - **Furthest stage reached** = the highest of the current stage and every `to_stage` in its history, in the order New < Qualified < Proposal < Negotiation < Won. Lost doesn't count as a stage reached.
 - **Late** and **overdue** are worked out when they're read, never stored.
 
@@ -175,15 +190,15 @@ JSON under `/api`. Errors use one shape: `{"detail": "...", "fields": {"email": 
 | `GET /dashboard` | Everything the dashboard shows, in one request (see 4.5). |
 | `GET /meta` | Stages with their default probabilities, statuses, today's date, and the number of overdue follow-ups with the oldest date (for the sidebar reminder). |
 
-Timeline items carry a `kind` (`activity` or `stage_change`) so the frontend draws them differently. Status codes: 201 for create, 204 for delete, 404 for unknown ids, 422 for validation (with `fields`), and 409 for a duplicate email (also with `fields`).
+Timeline items carry a `kind` (`activity` or `stage_change`) so the frontend draws them differently. Status codes: 201 for create, 204 for delete, 404 for unknown ids (including an id in the address that isn't a number or is too large to exist), 422 for validation (with `fields`), and 409 for a duplicate email (also with `fields`). Unknown addresses (404) and methods (405) use the same shape, with empty `fields`. Numbers are capped where a browser can still hold them exactly: ids at 2^53 − 1, and a deal's value at $10 trillion. Text fields take at most 10,000 characters. The API only answers requests addressed to `localhost` or `127.0.0.1`.
 
-Validation lives in Pydantic on the backend, which is the authority, and the same rules are repeated in Zod on the frontend for instant feedback. Text is trimmed, and a name made only of spaces counts as blank.
+Validation lives in Pydantic on the backend, which is the authority, and the same rules are repeated in Zod on the frontend for instant feedback. Text is trimmed, and a name made only of spaces counts as blank. A money amount may use commas only between groups of three digits ("48,200", not "1,2,3").
 
 ### 3.6 Frontend behavior
 
-- **Data:** TanStack Query caches each list. After any change, the queries it affects are invalidated: a deal change invalidates deals, pipeline, dashboard and the linked record pages.
-- **Pipeline moves are optimistic:** the card and all the totals move at once in the cache, then the server call runs. If it fails, the board goes back and a message says the move wasn't saved.
-- **Keyboard on the pipeline:** Tab to a card, Space to pick it up, arrow keys to move it within and across columns, Space to drop, Escape to cancel, with screen-reader announcements from dnd-kit. Each card also has a "Move to…" menu as a simpler route.
+- **Data:** TanStack Query caches each list. After any change, every cached query is marked stale, because most changes show on several screens (lists, record pages, pipeline, dashboard, the sidebar reminder). Only what is on screen is fetched again.
+- **Pipeline moves are optimistic:** the card and all the totals move at once in the cache, then the server call runs. When it answers, its column order is taken as the truth. If it fails, that card goes back (other moves made meanwhile stay) and a message says the move wasn't saved. The "moved to Won" message waits for the server.
+- **Keyboard on the pipeline:** Tab to a card, Space to pick it up, arrow keys to move it within and across columns, Space to drop, Escape to cancel, with screen-reader announcements from dnd-kit. Enter on a card opens the deal, but does nothing while the card is being moved. Each card also has a "Move to…" menu as a simpler route.
 - **Tables:** search and sort happen in the browser (Concern 12). Rows can be reached with Tab. Enter opens the record. Edit and Delete are real buttons.
 - **Forms:** add and edit happen in a dialog over the current page. Focus goes to the first field and returns to the button that opened it. Errors appear when a field is left and when Save is pressed. Server field errors are shown in the same place.
 - **Messages:** short toasts for success ("Deal saved") and failure ("Couldn't save the deal. Check that Accountable is still running, then try again."). Failure toasts stay until dismissed.

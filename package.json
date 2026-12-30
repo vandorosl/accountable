@@ -14,7 +14,7 @@
     "dev:api": "uv run uvicorn accountable.main:app --port 8000 --reload --reload-dir backend",
     "dev:web": "npm run dev --workspace frontend",
     "seed": "uv run python -m accountable.seed",
-    "test": "npm run test:unit && npm run test:api && npm run test:e2e",
+    "test": "node scripts/test-all.mjs",
     "test:unit": "npm run test --workspace frontend",
     "test:api": "uv run pytest",
     "test:e2e": "npm run test --workspace e2e",

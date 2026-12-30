@@ -8,7 +8,7 @@ import { ConfirmDelete } from "../components/ConfirmDelete";
 import { ContactDialog, DealDialog } from "../components/forms";
 import { AddButton, Details, LinkedList, Panel, RecordHeader } from "../components/Record";
 import { LoadError, Loading } from "../components/Status";
-import { Timeline } from "../components/Timeline";
+import { LogFirstButton, Timeline } from "../components/Timeline";
 import { money } from "../lib/format";
 
 export function ContactPage() {
@@ -85,7 +85,7 @@ export function ContactPage() {
         </div>
         <Panel title="Timeline" sub={contact.timeline.length}>
           <LogActivity target={{ contact_id: contact.id }} />
-          <Timeline items={contact.timeline} context={{ kind: "contact", id: contact.id }} emptyText="Nothing logged yet. Log the first call, email or note above." />
+          <Timeline items={contact.timeline} context={{ kind: "contact", id: contact.id }} emptyText="Nothing logged yet. Log the first call, email or note above." emptyAction={<LogFirstButton />} />
         </Panel>
       </div>
       <ContactDialog open={dialog === "edit"} onOpenChange={close} record={contact} />

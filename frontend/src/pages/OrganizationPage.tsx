@@ -8,13 +8,27 @@ import { ContactDialog, DealDialog, OrganizationDialog } from "../components/for
 import { AddButton, Details, LinkedList, Panel, RecordHeader } from "../components/Record";
 import { LoadError, Loading } from "../components/Status";
 import { Timeline } from "../components/Timeline";
-import { money } from "../lib/format";
+import { ActivityDialog } from "../components/activity";
+import { money, websiteHref } from "../lib/format";
+
+/** A website as a link, or as plain text when it isn't a web address. */
+function Website({ website }: { website: string }) {
+  const href = websiteHref(website);
+  const label = website.replace(/^https?:\/\//i, "");
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer">
+      {label}
+    </a>
+  ) : (
+    <span>{label}</span>
+  );
+}
 
 export function OrganizationPage() {
   const id = Number(useParams().id);
   const navigate = useNavigate();
   const query = useOrganization(id);
-  const [dialog, setDialog] = useState<"edit" | "delete" | "contact" | "deal" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "delete" | "contact" | "deal" | "activity" | null>(null);
 
   if (query.isPending) return <Loading />;
   if (query.isError) return <LoadError error={query.error} retry={() => query.refetch()} />;
@@ -46,7 +60,7 @@ export function OrganizationPage() {
           <Panel title="Details">
             <Details
               rows={[
-                ["Website", org.website ? <a href={org.website} target="_blank" rel="noreferrer">{org.website.replace(/^https?:\/\//, "")}</a> : null],
+                ["Website", org.website ? <Website website={org.website} /> : null],
                 ["Industry", org.industry],
                 ["Notes", org.notes ? <span className="notes">{org.notes}</span> : null],
               ]}
@@ -88,12 +102,18 @@ export function OrganizationPage() {
             items={org.timeline}
             context={{ kind: "organization", id: org.id }}
             emptyText="Nothing has happened here yet. Activities on its contacts and deals will show up here."
+            emptyAction={
+              <button className="btn btn-secondary btn-sm" onClick={() => setDialog("activity")}>
+                Log activity
+              </button>
+            }
           />
         </Panel>
       </div>
       <OrganizationDialog open={dialog === "edit"} onOpenChange={close} record={org} />
       <ContactDialog open={dialog === "contact"} onOpenChange={close} organizationId={org.id} />
       <DealDialog open={dialog === "deal"} onOpenChange={close} organizationId={org.id} />
+      <ActivityDialog open={dialog === "activity"} onOpenChange={close} />
       <ConfirmDelete kind="organization" id={org.id} name={org.name} open={dialog === "delete"} onOpenChange={close} onDeleted={() => navigate("/organizations")} />
     </>
   );

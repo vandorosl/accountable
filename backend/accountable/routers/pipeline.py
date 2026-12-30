@@ -10,8 +10,9 @@ def column_totals(cards: list[dict]) -> dict:
     return {
         "count": len(cards),
         "value_cents": sum(c["value_cents"] for c in cards),
-        "expected_revenue_cents": round(
-            sum(c["value_cents"] * c["probability"] for c in cards) / 100
+        # The sum of the cards' own figures, so a column always adds up.
+        "expected_revenue_cents": sum(
+            rules.expected_cents(c["value_cents"], c["probability"]) for c in cards
         ),
     }
 

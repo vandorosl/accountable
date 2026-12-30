@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockFetch, renderWithApp } from "../test/utils";
+import { ActivityDialog } from "./activity";
 import { ContactDialog, OrganizationDialog } from "./forms";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -57,5 +58,26 @@ describe("forms", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     const post = fetch.mock.calls.find(([, init]) => init?.method === "POST")!;
     expect(JSON.parse(String(post[1]!.body))).toEqual({ name: "Acme", website: null, industry: null, notes: null });
+  });
+});
+
+describe("activity form", () => {
+  it("says so when the deal it's logged on no longer exists (review I-2)", async () => {
+    mockFetch((method, path) => {
+      if (method === "POST" && path === "/activities")
+        return { status: 422, body: { detail: "Please check the highlighted fields.", fields: { deal_id: "That deal no longer exists." } } };
+      if (path === "/deals") return { status: 200, body: [{ id: 3, name: "Gone deal" }] };
+      if (path === "/meta") return { status: 200, body: { today: "2026-06-15" } };
+      return { status: 200, body: [] };
+    });
+    const onOpenChange = vi.fn();
+    renderWithApp(<ActivityDialog open onOpenChange={onOpenChange} />);
+    await screen.findByRole("option", { name: "Gone deal" });
+    await userEvent.selectOptions(screen.getByLabelText("On"), "d:3");
+    await userEvent.type(screen.getByLabelText("Description"), "Called");
+    await userEvent.click(screen.getByRole("button", { name: "Log activity" }));
+    expect(await screen.findByText("That deal no longer exists.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText("Couldn't save the activity. That deal no longer exists.").length).toBeGreaterThan(0));
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });

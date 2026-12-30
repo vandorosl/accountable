@@ -4,7 +4,7 @@ from sqlalchemy import delete, select
 from .. import queries, rules
 from ..db import activities, contacts, deals, get_engine, organizations
 from ..errors import invalid, not_found
-from ..schemas import DealCreate, DealMove, DealUpdate
+from ..schemas import PathId, DealCreate, DealMove, DealUpdate
 
 router = APIRouter(prefix="/deals", tags=["deals"])
 
@@ -52,7 +52,7 @@ def create_deal(body: DealCreate):
 
 
 @router.get("/{deal_id}")
-def get_deal(deal_id: int):
+def get_deal(deal_id: PathId):
     with get_engine().connect() as conn:
         deal = _one(conn, deal_id)
         deal["timeline"] = queries.deal_timeline(conn, deal_id)
@@ -63,7 +63,7 @@ def get_deal(deal_id: int):
 
 
 @router.patch("/{deal_id}")
-def update_deal(deal_id: int, body: DealUpdate):
+def update_deal(deal_id: PathId, body: DealUpdate):
     data = body.model_dump(exclude_unset=True)
     for key in ("name", "stage", "value_cents", "probability"):
         if key in data and data[key] is None:
@@ -81,7 +81,7 @@ def update_deal(deal_id: int, body: DealUpdate):
 
 
 @router.post("/{deal_id}/move")
-def move_deal(deal_id: int, body: DealMove):
+def move_deal(deal_id: PathId, body: DealMove):
     with get_engine().begin() as conn:
         _current(conn, deal_id)
         columns = rules.move_deal(conn, deal_id, body.stage, body.index)
@@ -89,7 +89,7 @@ def move_deal(deal_id: int, body: DealMove):
 
 
 @router.delete("/{deal_id}", status_code=204)
-def delete_deal(deal_id: int):
+def delete_deal(deal_id: PathId):
     with get_engine().begin() as conn:
         _current(conn, deal_id)
         conn.execute(delete(deals).where(deals.c.id == deal_id))

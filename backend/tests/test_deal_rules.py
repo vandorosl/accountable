@@ -36,10 +36,30 @@ def test_edit_with_new_stage_and_unchanged_probability_takes_default(client, mak
     assert r.json()["position"] == 0
 
 
-def test_edit_with_new_stage_and_new_probability_keeps_typed_one(client, make):
+def test_edit_with_new_stage_ignores_typed_probability(client, make):
+    """Spec 3.4: an edit with a new stage does the same as a move."""
     deal = make.deal(stage="new")
     r = client.patch(f"/api/deals/{deal['id']}", json={"stage": "proposal", "probability": 33})
+    assert r.json()["probability"] == 40
+
+
+def test_edit_to_won_ignores_typed_close_date(client, make):
+    deal = make.deal(stage="negotiation", close_date="2026-09-01")
+    r = client.patch(
+        f"/api/deals/{deal['id']}", json={"stage": "won", "close_date": "2026-08-01"}
+    )
+    assert r.json()["close_date"] == TODAY.isoformat()
+    assert r.json()["probability"] == 100
+
+
+def test_edit_without_stage_change_saves_probability_and_close_date(client, make):
+    deal = make.deal(stage="proposal")
+    r = client.patch(
+        f"/api/deals/{deal['id']}",
+        json={"stage": "proposal", "probability": 33, "close_date": "2026-08-01"},
+    )
     assert r.json()["probability"] == 33
+    assert r.json()["close_date"] == "2026-08-01"
 
 
 def test_won_and_lost_set_close_date_to_today(client, make):
@@ -83,3 +103,13 @@ def test_deal_without_organization_can_stay_without_one(client, make):
 def test_expected_revenue(make):
     deal = make.deal(value_cents=1_000_000, stage="proposal")
     assert deal["expected_revenue_cents"] == 400_000
+
+
+def test_edit_to_another_open_stage_ignores_typed_close_date(client, make):
+    """Spec 3.4: any stage change ignores a close date sent with it (review N-16)."""
+    deal = make.deal(stage="new", close_date="2026-09-01")
+    r = client.patch(
+        f"/api/deals/{deal['id']}", json={"stage": "proposal", "close_date": "2026-08-01"}
+    )
+    assert r.json()["close_date"] == "2026-09-01"
+    assert r.json()["stage"] == "proposal"

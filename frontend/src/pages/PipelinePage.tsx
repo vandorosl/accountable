@@ -30,7 +30,7 @@ import { EmptyState } from "../components/EmptyState";
 import { DealDialog } from "../components/forms";
 import { LoadError, Loading } from "../components/Status";
 import { useToast } from "../components/Toasts";
-import { compactMoney, date, initials, money, percent } from "../lib/format";
+import { compactMoney, date, initials, localToday, money, percent } from "../lib/format";
 import { boardCoordinates } from "../lib/keyboard";
 import { boardFromOrder, orderOf } from "../lib/pipeline";
 import { isOpen, STAGES, STAGE_COLOR, STAGE_LABEL, type Stage } from "../lib/stages";
@@ -101,7 +101,7 @@ function fromCard(e: SyntheticEvent<HTMLElement>) {
 
 function SortableCard({ deal, onMove }: { deal: Deal; onMove: (stage: Stage) => void }) {
   const navigate = useNavigate();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: deal.id, data: { type: "card" } });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, active } = useSortable({ id: deal.id, data: { type: "card" } });
   const style = { transform: CSS.Transform.toString(transform), transition };
   const guarded = Object.fromEntries(
     Object.entries(listeners ?? {}).map(([name, handler]) => [
@@ -114,7 +114,8 @@ function SortableCard({ deal, onMove }: { deal: Deal; onMove: (stage: Stage) => 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.target !== e.currentTarget) return;
     listeners?.onKeyDown?.(e);
-    if (e.key === "Enter" && !e.defaultPrevented) navigate(`/deals/${deal.id}`);
+    // Enter opens the deal, but not while a card is being moved with the keyboard.
+    if (e.key === "Enter" && !e.defaultPrevented && !active) navigate(`/deals/${deal.id}`);
   };
   return (
     <article
@@ -220,7 +221,7 @@ function Summary({ board }: { board: Pipeline }) {
 
 export function PipelinePage() {
   const meta = useMeta();
-  const today = meta.data?.today ?? new Date().toISOString().slice(0, 10);
+  const today = meta.data?.today ?? localToday();
   const query = usePipeline();
   const { move } = useMoveDeal(today);
   const toast = useToast();
@@ -232,7 +233,8 @@ export function PipelinePage() {
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: boardCoordinates,
-      keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] },
+      // Space picks a card up and drops it (spec 4.8). Enter is left to open the deal.
+      keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space"] },
     }),
   );
 
@@ -289,8 +291,14 @@ export function PipelinePage() {
     const originalIndex = original?.deals.findIndex((d) => d.id === id);
     if (original?.stage === stage && originalIndex === index) return;
     const name = deals.get(id)?.name ?? "The deal";
-    move({ id, stage, index }, () => toast(`Couldn't move ${name}. The move wasn't saved. Check that Accountable is still running, then try again.`, { tone: "error" }));
-    if (original?.stage !== stage) toast(`${name} moved to ${STAGE_LABEL[stage]}`);
+    move(
+      { id, stage, index },
+      {
+        // Only once the server has saved it (spec 3.6).
+        onSuccess: () => original?.stage !== stage && toast(`${name} moved to ${STAGE_LABEL[stage]}`),
+        onError: () => toast(`Couldn't move ${name}. The move wasn't saved. Check that Accountable is still running, then try again.`, { tone: "error" }),
+      },
+    );
   };
 
   const onDragStart = ({ active }: DragStartEvent) => {

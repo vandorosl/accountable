@@ -1,5 +1,5 @@
 import { ArrowRight, History, Pencil, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useSetDone } from "../api/hooks";
 import type { ActivityItem, StageChangeItem, TimelineItem } from "../api/types";
@@ -97,12 +97,23 @@ export function FollowUp({ item }: { item: ActivityItem }) {
   );
 }
 
-export function Timeline({ items, context, emptyText }: { items: TimelineItem[]; context: TimelineContext; emptyText: string }) {
+export function Timeline({
+  items,
+  context,
+  emptyText,
+  emptyAction,
+}: {
+  items: TimelineItem[];
+  context: TimelineContext;
+  emptyText: string;
+  /** The button an empty timeline offers, to log the first activity (spec Q-3). */
+  emptyAction?: ReactNode;
+}) {
   const [editing, setEditing] = useState<ActivityItem | null>(null);
   const [deleting, setDeleting] = useState<ActivityItem | null>(null);
 
   if (items.length === 0) {
-    return <EmptyState icon={History} text={emptyText} compact />;
+    return <EmptyState icon={History} text={emptyText} compact action={emptyAction} />;
   }
   return (
     <>
@@ -155,5 +166,19 @@ export function Timeline({ items, context, emptyText }: { items: TimelineItem[];
         />
       )}
     </>
+  );
+}
+
+/** For a contact's or deal's empty timeline: takes the person to the "Log activity" form above. */
+export function LogFirstButton() {
+  const focus = () => {
+    const field = document.querySelector<HTMLTextAreaElement>('form[aria-label="Log activity"] textarea');
+    field?.scrollIntoView({ block: "center" });
+    field?.focus();
+  };
+  return (
+    <button className="btn btn-secondary btn-sm" onClick={focus}>
+      Log activity
+    </button>
   );
 }

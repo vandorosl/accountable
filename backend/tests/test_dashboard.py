@@ -106,3 +106,12 @@ def test_empty_dashboard(client):
     d = client.get("/api/dashboard").json()
     assert d["headline"]["win_rate"] is None
     assert d["follow_ups"] == [] and d["recent_activity"] == []
+
+
+def test_win_rate_rounds_halves_up(client, make):
+    """1 won and 7 lost is 12.5%, shown as 13% like every other figure (review N-21)."""
+    org = make.org()
+    make.deal("Won one", org=org, stage="won")
+    for i in range(7):
+        make.deal(f"Lost {i}", org=org, stage="lost")
+    assert client.get("/api/dashboard").json()["headline"]["win_rate"] == 13

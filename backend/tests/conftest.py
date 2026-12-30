@@ -24,7 +24,8 @@ def fresh_db(tmp_path, monkeypatch):
 def client():
     from accountable.main import app
 
-    with TestClient(app) as c:
+    # The API only answers requests addressed to this computer (TrustedHostMiddleware).
+    with TestClient(app, base_url="http://localhost") as c:
         yield c
 
 

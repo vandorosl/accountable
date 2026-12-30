@@ -59,3 +59,15 @@ test("deleting an organization says what happens, and keeps its contacts and dea
   await page.goto("/contacts");
   await expect(page.getByRole("row", { name: /Amara Okafor/ })).toContainText("No organization");
 });
+
+test("a website without https:// still links to the site (review I-7)", async ({ page }) => {
+  await page.goto("/organizations");
+  await page.getByRole("button", { name: "Add organization" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add organization" });
+  await dialog.getByLabel("Name").fill("Bare Domain Ltd");
+  await dialog.getByLabel(/Website/).fill("baredomain.example");
+  await dialog.getByRole("button", { name: "Add organization" }).click();
+  await expect(toast(page, "Organization saved")).toBeVisible();
+  await page.getByRole("row", { name: /Bare Domain Ltd/ }).click();
+  await expect(page.getByRole("link", { name: "baredomain.example" })).toHaveAttribute("href", "https://baredomain.example");
+});

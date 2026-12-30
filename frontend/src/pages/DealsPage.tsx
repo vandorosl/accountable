@@ -54,11 +54,12 @@ export const dealColumns: Column<Deal>[] = [
       ),
   },
   { id: "stage", header: "Stage", text: (d) => STAGE_LABEL[d.stage], sort: (d) => STAGES.indexOf(d.stage), cell: (d) => <StageChip stage={d.stage} /> },
-  { id: "value", header: "Value (USD)", sort: (d) => d.value_cents, cell: (d) => <span className="mono">{money(d.value_cents)}</span>, align: "right" },
-  { id: "probability", header: "Probability", sort: (d) => d.probability, cell: (d) => <span className="mono">{percent(d.probability)}</span>, align: "right" },
+  { id: "value", header: "Value (USD)", text: (d) => money(d.value_cents), sort: (d) => d.value_cents, cell: (d) => <span className="mono">{money(d.value_cents)}</span>, align: "right" },
+  { id: "probability", header: "Probability", text: (d) => percent(d.probability), sort: (d) => d.probability, cell: (d) => <span className="mono">{percent(d.probability)}</span>, align: "right" },
   {
     id: "expected",
     header: "Expected (USD)",
+    text: (d) => money(d.expected_revenue_cents),
     sort: (d) => d.expected_revenue_cents,
     cell: (d) => <span className="mono">{money(d.expected_revenue_cents)}</span>,
     align: "right",
@@ -66,6 +67,8 @@ export const dealColumns: Column<Deal>[] = [
   {
     id: "close",
     header: "Close date",
+    // Search matches what's shown ("Mar 12, 2026"), or nothing when there's no date.
+    text: (d) => (d.close_date ? date(d.close_date) : ""),
     sort: (d) => d.close_date,
     cell: (d) => <span className={`mono ${d.late ? "alert-text" : ""}`}>{date(d.close_date)}</span>,
     align: "right",

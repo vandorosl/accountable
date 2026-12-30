@@ -10,7 +10,7 @@ import { ConfirmDelete } from "../components/ConfirmDelete";
 import { DealDialog } from "../components/forms";
 import { Details, Panel, RecordHeader } from "../components/Record";
 import { LoadError, Loading } from "../components/Status";
-import { Timeline } from "../components/Timeline";
+import { LogFirstButton, Timeline } from "../components/Timeline";
 import { useToast } from "../components/Toasts";
 import { date, money, percent } from "../lib/format";
 import { STAGES, STAGE_LABEL, type Stage } from "../lib/stages";
@@ -29,12 +29,10 @@ export function DealPage() {
   const close = (o: boolean) => !o && setDialog(null);
 
   const changeStage = (stage: Stage) =>
-    update.mutate(
-      { id: deal.id, body: { stage } },
-      {
-        onSuccess: () => toast(`Moved to ${STAGE_LABEL[stage]}`),
-        onError: (e) => toast(failureMessage("the stage", e), { tone: "error" }),
-      },
+    // mutateAsync: per-call callbacks of mutate() run only for the latest call.
+    update.mutateAsync({ id: deal.id, body: { stage } }).then(
+      () => toast(`Moved to ${STAGE_LABEL[stage]}`),
+      (e: unknown) => toast(failureMessage("the stage", e), { tone: "error" }),
     );
 
   return (
@@ -93,7 +91,7 @@ export function DealPage() {
         </div>
         <Panel title="Timeline" sub={deal.timeline.length}>
           <LogActivity target={{ deal_id: deal.id }} />
-          <Timeline items={deal.timeline} context={{ kind: "deal", id: deal.id }} emptyText="Nothing logged yet. Log the first call, email or note above." />
+          <Timeline items={deal.timeline} context={{ kind: "deal", id: deal.id }} emptyText="Nothing logged yet. Log the first call, email or note above." emptyAction={<LogFirstButton />} />
         </Panel>
       </div>
       <DealDialog open={dialog === "edit"} onOpenChange={close} record={deal} />

@@ -79,3 +79,11 @@ def test_unknown_status_is_refused(client):
     r = client.post("/api/contacts", json={"name": "Sam", "status": "vip"})
     assert r.status_code == 422
     assert r.json()["fields"]["status"] == "Choose one of the options."
+
+
+def test_text_is_capped_at_10000_characters(client):
+    """A huge field gets a message, not a stored megabyte (review N-20)."""
+    r = client.post("/api/organizations", json={"name": "x" * 10_001})
+    assert r.status_code == 422
+    assert r.json()["fields"]["name"] == "That's too long. Keep it under 10,000 characters."
+    assert client.post("/api/organizations", json={"name": "x" * 10_000}).status_code == 201

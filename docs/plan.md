@@ -13,7 +13,7 @@ Nothing has been built yet, so almost every file is new. The layout follows spec
 | File | Change |
 |---|---|
 | `docs/STATUS.md` | Updated at the end of every phase. In phase 9 it gains how to install Node and uv on each OS, the commands to run, and how to reset the data (Concern 5). |
-| `AGENTS.md` | Point "the look" at `.claude/skills/brand` instead of the missing `docs/BRAND.md` (Concern 1), if the owner agrees. |
+| `AGENTS.md` | Point "the look" at `.claude/skills/brand` instead of the missing `docs/BRAND.md` (Concern 1). Done. |
 | `.gitignore` | Already ignores `*.db`, `node_modules/` and Playwright output. Add `data/` only if anything other than the database ends up there. |
 | `README.md` | Not touched. It's the course's own guide. |
 
@@ -52,19 +52,20 @@ Nothing has been built yet, so almost every file is new. The layout follows spec
 | File or folder | Purpose |
 |---|---|
 | `package.json`, `tsconfig*.json`, `vite.config.ts`, `index.html` | Vite and React with TypeScript. `/api` is proxied to the backend (port 8000, or 8100 under e2e). Vitest uses jsdom. |
-| `src/main.tsx`, `src/App.tsx`, `src/routes.tsx` | Fonts from `@fontsource`, the TanStack Query client, the router and the toast provider. |
+| `src/main.tsx`, `src/App.tsx` | Fonts from `@fontsource`, the TanStack Query client, the routes (in `App.tsx`) and the toast provider. The Dashboard is loaded lazily (risk 10). |
 | `src/styles/tokens.css`, `base.css` | Color, type, radius and shadow tokens from spec 4.2 and 4.3. Focus ring and base elements. |
 | `src/api/client.ts` | The `fetch` wrapper. It turns the error shape into field errors and "couldn't reach Accountable" messages. |
-| `src/api/*.ts` | Query and mutation hooks per resource, and what each change invalidates (spec 3.6). |
-| `src/lib/format.ts` | Money in USD, compact money for axes, percentages and dates. |
+| `src/api/hooks.ts`, `src/api/types.ts` | Query and mutation hooks for every resource in one file, and the API's types (spec 3.6). |
+| `src/lib/format.ts` | Money in USD, compact money for axes, percentages, dates, the local date and website links. |
+| `src/lib/axis.ts`, `funnel.ts`, `stages.ts`, `keyboard.ts` | Count-axis ticks, funnel band shapes, stage labels and colors, and arrow-key movement on the board. |
 | `src/lib/schemas.ts` | Zod schemas that mirror the backend rules. |
 | `src/lib/pipeline.ts` | Pure functions: move a card in the cached board and recalculate column and open totals. |
-| `src/components/Layout/` | The Midnight sidebar, nav, overdue reminder card and page header (spec 4.4). |
-| `src/components/DataTable/` | TanStack Table with search, sort, row count, Add, and Edit and Delete per row (spec 4.6). |
-| `src/components/` (others) | `Dialog`, `ConfirmDelete`, `Field`, `Button`, `Badge`, `StageDot`, `Money`, `EmptyState`, `Toast`, `Timeline`, `ActivityForm`, and forms for organizations, contacts and deals. |
-| `src/pages/Dashboard/` | Headline figures, revenue line, pipeline by stage, funnel SVG, won and lost bars, follow-ups, recent activity (spec 4.5). |
-| `src/pages/Organizations/`, `Contacts/`, `Deals/` | List pages and record pages (spec 4.7). |
-| `src/pages/Pipeline/` | Header summary, board, columns and cards with dnd-kit, and the "Move to…" menu (spec 4.8). |
+| `src/components/Layout.tsx` | The Midnight sidebar, nav, overdue reminder card and page header (spec 4.4). |
+| `src/components/DataTable.tsx` | TanStack Table with search, sort, row count, Add, and Edit and Delete per row (spec 4.6). |
+| `src/components/` (others) | `Dialog`, `ConfirmDelete`, `Field`, `Badges` (with `StageDot`), `EmptyState`, `Toasts`, `Timeline`, `Record` (record page pieces), `Status` (loading and load errors), `activity.tsx` (activity forms) and `forms.tsx` (organization, contact and deal forms). Buttons are CSS classes and money is `lib/format.ts`, so neither needs a component. |
+| `src/pages/Dashboard.tsx` | Headline figures, revenue line, pipeline by stage, funnel SVG, won and lost bars, follow-ups, recent activity (spec 4.5). |
+| `src/pages/OrganizationsPage.tsx`, `OrganizationPage.tsx`, and the same for contacts and deals | List pages and record pages (spec 4.7). |
+| `src/pages/PipelinePage.tsx` | Header summary, board, columns and cards with dnd-kit, and the "Move to…" menu (spec 4.8). |
 | `src/**/*.test.ts(x)` | Vitest tests beside the code. See Proof. |
 
 ### End-to-end (`e2e/`)
@@ -73,7 +74,7 @@ Nothing has been built yet, so almost every file is new. The layout follows spec
 |---|---|
 | `package.json` | `@playwright/test`. |
 | `playwright.config.ts` | `channel: "chrome"`. `webServer` starts the backend on 8100 with a temporary `ACCOUNTABLE_DB` that's seeded fresh, and Vite on 5273. One worker, because the tests share one database. |
-| `fixtures.ts` | Resets the database before each test file, and fails a test if anything reaches the browser console. |
+| `fixtures.ts` | Offers `reseed` and `emptyDatabase`, which each spec file calls before its tests, and fails a test if anything reaches the browser console. |
 | `tests/*.spec.ts` | One file per success criterion. See Proof. |
 
 ## 2. Order of work
@@ -217,11 +218,11 @@ Each test gets a fresh temporary database and a fixed "today".
 | `lib/format.test.ts` | `$48,200`, compact `$1.2M` for axes, `40%`, `Mar 12, 2026`, zero and large values. |
 | `lib/schemas.test.ts` | The Zod rules match the backend: blank names, email shape, value ≥ 0, probability 0–100. |
 | `lib/pipeline.test.ts` | Moving a card in the cached board puts it at the right index, updates column counts, values, expected revenue and open totals, and is undone exactly on rollback. |
-| `pages/Dashboard/funnel.test.ts` | Trapezoid widths follow the values. No band is narrower than 44px. Won ends in a spout. A zero stage still draws. |
+| `lib/funnel.test.ts` | Trapezoid widths follow the values. No band is narrower than 44px. Won ends in a spout. A zero stage still draws. |
 | `components/DataTable.test.tsx` | Search matches any visible text column. Clicking a heading sorts, and clicking again reverses. The row count updates. Edit and Delete are buttons with labels. Enter on a row opens it. |
-| `components/Field.test.tsx` and form tests | An error shows under the field when it's left and on Save. Server field errors land on the right field. A failed save keeps what was typed. |
+| `components/forms.test.tsx` | An error shows under the field when it's left and on Save. Server field errors land on the right field. A failed save keeps what was typed. |
 | `components/ConfirmDelete.test.tsx` | The dialog names the record and states the linked counts, using each of the three wordings. |
-| `components/EmptyState.test.tsx` | Empty tables, timelines, columns and dashboard panels show the line and an Add button. |
+| `components/EmptyState.test.tsx` | The empty state shows its line and its button. That each empty screen uses it with a button is checked end to end, in `quality.spec.ts`. |
 | `components/Layout.test.tsx` | Nav marks the current section. The reminder card shows the overdue count and hides at zero. |
 
 ### End-to-end tests (Playwright, installed Chrome)

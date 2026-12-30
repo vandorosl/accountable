@@ -4,7 +4,7 @@ from sqlalchemy import delete, insert, select, update
 from .. import queries, rules
 from ..db import activities, contacts, deals, get_engine
 from ..errors import invalid, not_found
-from ..schemas import ActivityCreate, ActivityUpdate
+from ..schemas import PathId, ActivityCreate, ActivityUpdate
 
 router = APIRouter(prefix="/activities", tags=["activities"])
 
@@ -43,7 +43,7 @@ def create_activity(body: ActivityCreate):
 
 
 @router.patch("/{activity_id}")
-def update_activity(activity_id: int, body: ActivityUpdate):
+def update_activity(activity_id: PathId, body: ActivityUpdate):
     data = body.model_dump(exclude_unset=True)
     for key in ("type", "occurred_at", "done"):
         if key in data and data[key] is None:
@@ -62,7 +62,7 @@ def update_activity(activity_id: int, body: ActivityUpdate):
 
 
 @router.delete("/{activity_id}", status_code=204)
-def delete_activity(activity_id: int):
+def delete_activity(activity_id: PathId):
     with get_engine().begin() as conn:
         _one(conn, activity_id)
         conn.execute(delete(activities).where(activities.c.id == activity_id))

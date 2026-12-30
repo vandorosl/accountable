@@ -1,12 +1,17 @@
 import type { Deal, Pipeline, PipelineColumn, Totals } from "../api/types";
 import { DEFAULT_PROBABILITY, isOpen, type Stage } from "./stages";
 
-/** The same sums the backend does: expected revenue is rounded once per group. */
+/** Value times probability, to the nearest cent, halves rounded up: as the backend does. */
+export function expectedCents(valueCents: number, probability: number): number {
+  return Math.round((valueCents * probability) / 100);
+}
+
+/** The same sums the backend does: a group's expected revenue is the sum of its cards'. */
 export function totals(deals: Deal[]): Totals {
   return {
     count: deals.length,
     value_cents: deals.reduce((sum, d) => sum + d.value_cents, 0),
-    expected_revenue_cents: Math.round(deals.reduce((sum, d) => sum + d.value_cents * d.probability, 0) / 100),
+    expected_revenue_cents: deals.reduce((sum, d) => sum + expectedCents(d.value_cents, d.probability), 0),
   };
 }
 
@@ -20,7 +25,7 @@ export function movedDeal(deal: Deal, stage: Stage, today: string): Deal {
     stage,
     probability,
     close_date,
-    expected_revenue_cents: Math.round((deal.value_cents * probability) / 100),
+    expected_revenue_cents: expectedCents(deal.value_cents, probability),
     late: isOpen(stage) && close_date !== null && close_date < today,
   };
 }
@@ -55,4 +60,13 @@ export function moveCard(board: Pipeline, dealId: number, stage: Stage, index: n
   const at = Math.max(0, Math.min(index, target.length));
   order[stage] = [...target.slice(0, at), dealId, ...target.slice(at)];
   return boardFromOrder(board, order, today);
+}
+
+/** Undo one card's move: `original` goes back to `index` in its own column, as it was. */
+export function putBack(board: Pipeline, original: Deal, index: number, today: string): Pipeline {
+  const swapped: Pipeline = {
+    ...board,
+    columns: board.columns.map((c) => ({ ...c, deals: c.deals.map((d) => (d.id === original.id ? original : d)) })),
+  };
+  return moveCard(swapped, original.id, original.stage, index, today);
 }

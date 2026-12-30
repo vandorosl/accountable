@@ -3,6 +3,7 @@
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 
 
 class ApiError(Exception):
@@ -32,6 +33,16 @@ GENERIC = {
     "literal_error": "Choose one of the options.",
     "bool_parsing": "Choose yes or no.",
     "string_type": "Enter text.",
+    "string_too_long": "That's too long. Keep it under 10,000 characters.",
+    "less_than_equal": "That number is too large.",
+}
+
+# The record each id in a path names, for a 404 when the id can't exist.
+PATH_KINDS = {
+    "org_id": "organization",
+    "contact_id": "contact",
+    "deal_id": "deal",
+    "activity_id": "activity",
 }
 
 
@@ -47,8 +58,15 @@ def _message(error: dict) -> tuple[str, str]:
 
 
 async def validation_handler(_request: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    for error in errors:
+        loc = error.get("loc", ())
+        if len(loc) == 2 and loc[0] == "path":
+            # /deals/abc or an id too big to store: no such record.
+            missing = not_found(PATH_KINDS.get(str(loc[1]), "record"))
+            return await api_error_handler(_request, missing)
     fields: dict[str, str] = {}
-    for error in exc.errors():
+    for error in errors:
         field, text = _message(error)
         fields.setdefault(field, text)
     return JSONResponse(
@@ -60,4 +78,20 @@ async def validation_handler(_request: Request, exc: RequestValidationError):
 async def api_error_handler(_request: Request, exc: ApiError):
     return JSONResponse(
         status_code=exc.status, content={"detail": exc.detail, "fields": exc.fields}
+    )
+
+
+HTTP_DETAILS = {
+    404: "There's nothing at this address.",
+    405: "This address doesn't accept that kind of request.",
+}
+
+
+async def http_error_handler(_request: Request, exc: HTTPException):
+    """Unknown paths and methods answer in the same shape as every other error."""
+    detail = HTTP_DETAILS.get(exc.status_code, str(exc.detail))
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": detail, "fields": {}},
+        headers=getattr(exc, "headers", None),
     )

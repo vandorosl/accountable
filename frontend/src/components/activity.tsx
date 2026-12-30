@@ -2,8 +2,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Mail, MessageSquareText, Phone, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
+import { ApiError } from "../api/client";
 import { useContacts, useCreate, useDeals, useMeta, useUpdate } from "../api/hooks";
 import type { ActivityItem, ActivityType } from "../api/types";
+import { localToday } from "../lib/format";
 import { activitySchema, type ActivityForm } from "../lib/schemas";
 import { Dialog } from "./Dialog";
 import { Field } from "./Field";
@@ -27,7 +29,7 @@ export function TypeIcon({ type, size = 14 }: { type: ActivityType; size?: numbe
 function useNowLocal() {
   const meta = useMeta();
   return () => {
-    const day = meta.data?.today ?? new Date().toISOString().slice(0, 10);
+    const day = meta.data?.today ?? localToday();
     const now = new Date();
     return `${day}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   };
@@ -80,8 +82,8 @@ export function LogActivity({ target }: { target: Target }) {
   const nowLocal = useNowLocal();
   const create = useCreate<ActivityItem>("activity");
   const blank = () => ({ type: "note" as const, description: "", occurred_at: nowLocal(), follow_up_date: "" });
-  const form = useForm<ActivityForm>({ resolver: zodResolver(activitySchema), mode: "onSubmit", defaultValues: blank() });
-  const { formError, setFormError, handle } = useSaveErrors(form.setError);
+  const form = useForm<ActivityForm>({ resolver: zodResolver(activitySchema), mode: "onTouched", defaultValues: blank() });
+  const { formError, setFormError, handle } = useSaveErrors(form);
 
   const submit = form.handleSubmit((v) => {
     create.mutate(
@@ -132,7 +134,7 @@ export function ActivityDialog({
   const create = useCreate<ActivityItem>("activity");
   const update = useUpdate<ActivityItem>("activity");
   const form = useForm<ActivityForm>({ resolver: zodResolver(activitySchema), mode: "onTouched" });
-  const { formError, setFormError, handle } = useSaveErrors(form.setError);
+  const { formError, setFormError, handle } = useSaveErrors(form);
   const [target, setTarget] = useState("");
   const [targetError, setTargetError] = useState<string | null>(null);
 
@@ -157,7 +159,12 @@ export function ActivityDialog({
         toast(record ? "Activity saved" : "Activity logged");
         onOpenChange(false);
       },
-      onError: (e: unknown) => handle(e, "the activity"),
+      onError: (e: unknown) => {
+        // The contact or deal picked under "On" was deleted meanwhile: say so there too.
+        const gone = e instanceof ApiError ? (e.fields.deal_id ?? e.fields.contact_id) : undefined;
+        if (!record && gone) setTargetError(gone);
+        handle(e, "the activity");
+      },
     };
     if (record) {
       update.mutate({ id: record.id, body }, options);

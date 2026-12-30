@@ -1,11 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useForm, type FieldValues, type Path, type UseFormSetError } from "react-hook-form";
+import { useForm, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
 import { ApiError, failureMessage } from "../api/client";
 import { useContacts, useCreate, useMeta, useOrganizations, useUpdate } from "../api/hooks";
 import type { Contact, Deal, Organization } from "../api/types";
-import { addDays, centsToDollars, dollarsToCents } from "../lib/format";
+import { addDays, centsToDollars, dollarsToCents, localToday } from "../lib/format";
 import {
   contactSchema,
   dealSchema,
@@ -24,18 +24,29 @@ const blankToNull = (v: string | undefined) => (v && v.trim() ? v.trim() : null)
 const idOrNull = (v: string) => (v ? Number(v) : null);
 
 /**
- * Put server field errors next to their fields. Returns the message to show at the foot of the
- * form when the problem isn't about one field (server down, unexpected error).
+ * Put server field errors next to their fields. A message for a field this form doesn't have
+ * (say, "That deal no longer exists." for a deal picked elsewhere) goes at the foot of the form
+ * instead, and so does anything that isn't about one field (server down, unexpected error).
  */
-export function useSaveErrors<T extends FieldValues>(setError: UseFormSetError<T>, fieldMap: Record<string, string> = {}) {
+export function useSaveErrors<T extends FieldValues>(form: UseFormReturn<T>, fieldMap: Record<string, string> = {}) {
   const [formError, setFormError] = useState<string | null>(null);
   const toast = useToast();
   const handle = (error: unknown, what: string) => {
     if (error instanceof ApiError && Object.keys(error.fields).length > 0) {
+      const known = new Set(Object.keys(form.getValues()));
+      const elsewhere: string[] = [];
       for (const [field, message] of Object.entries(error.fields)) {
-        setError((fieldMap[field] ?? field) as Path<T>, { type: "server", message }, { shouldFocus: true });
+        const name = fieldMap[field] ?? field;
+        if (known.has(name)) form.setError(name as Path<T>, { type: "server", message }, { shouldFocus: true });
+        else elsewhere.push(message);
       }
-      setFormError(null);
+      if (elsewhere.length === 0) {
+        setFormError(null);
+        return;
+      }
+      const message = `Couldn't save ${what}. ${elsewhere.join(" ")}`;
+      setFormError(message);
+      toast(message, { tone: "error" });
       return;
     }
     const message = failureMessage(what, error);
@@ -80,7 +91,7 @@ export function OrganizationDialog({ open, onOpenChange, record, onSaved }: Dial
   const create = useCreate<Organization>("organization");
   const update = useUpdate<Organization>("organization");
   const form = useForm<OrganizationForm>({ resolver: zodResolver(organizationSchema), mode: "onTouched" });
-  const { formError, setFormError, handle } = useSaveErrors(form.setError);
+  const { formError, setFormError, handle } = useSaveErrors(form);
   const { errors } = form.formState;
 
   useEffect(() => {
@@ -146,7 +157,7 @@ export function ContactDialog({
   const create = useCreate<Contact>("contact");
   const update = useUpdate<Contact>("contact");
   const form = useForm<ContactForm>({ resolver: zodResolver(contactSchema), mode: "onTouched" });
-  const { formError, setFormError, handle } = useSaveErrors(form.setError);
+  const { formError, setFormError, handle } = useSaveErrors(form);
   const { errors } = form.formState;
 
   useEffect(() => {
@@ -247,9 +258,9 @@ export function DealDialog({
   const update = useUpdate<Deal>("deal");
   const needsOrg = !record || record.organization !== null;
   const form = useForm<DealForm>({ resolver: zodResolver(needsOrg ? newDealSchema : dealSchema), mode: "onTouched" });
-  const { formError, setFormError, handle } = useSaveErrors(form.setError, { value_cents: "value" });
+  const { formError, setFormError, handle } = useSaveErrors(form, { value_cents: "value" });
   const { errors } = form.formState;
-  const today = meta.data?.today ?? new Date().toISOString().slice(0, 10);
+  const today = meta.data?.today ?? localToday();
 
   useEffect(() => {
     if (open) {
@@ -262,16 +273,31 @@ export function DealDialog({
         stage: initialStage,
         value: record ? centsToDollars(record.value_cents) : "",
         probability: String(record?.probability ?? DEFAULT_PROBABILITY[initialStage]),
-        close_date: record ? (record.close_date ?? "") : addDays(today, 30),
+        close_date: record ? (record.close_date ?? "") : newDealCloseDate(initialStage),
       });
     }
   }, [open, record]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A new stage brings its usual probability; it can still be typed over (spec R-6).
+  // A new stage brings its usual probability (spec R-6). On a new deal it can be typed over.
+  // Editing a deal's stage does what a move does (spec 3.4): the server sets the probability,
+  // and today's close date for Won or Lost, so the form shows those and locks them until saved.
+  // A new deal closes in 30 days, or today if it is added already Won or Lost (spec 3.4).
+  const newDealCloseDate = (s: Stage) => (s === "won" || s === "lost" ? today : addDays(today, 30));
   const stageField = form.register("stage");
+  const chosenStage = form.watch("stage");
+  const stageChanged = record != null && chosenStage !== undefined && chosenStage !== record.stage;
+  const closing = stageChanged && (chosenStage === "won" || chosenStage === "lost");
   const onStageChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     void stageField.onChange(e);
-    form.setValue("probability", String(DEFAULT_PROBABILITY[e.target.value as Stage]), { shouldValidate: true });
+    const next = e.target.value as Stage;
+    form.setValue("probability", String(record && next === record.stage ? record.probability : DEFAULT_PROBABILITY[next]), { shouldValidate: true });
+    if (record) {
+      // Any stage change ignores a typed close date (spec 3.4); Won or Lost bring today's.
+      const closes = next !== record.stage && (next === "won" || next === "lost");
+      form.setValue("close_date", closes ? today : (record.close_date ?? ""), { shouldValidate: true });
+    } else if (!form.getFieldState("close_date").isDirty) {
+      form.setValue("close_date", newDealCloseDate(next), { shouldValidate: true });
+    }
   };
 
   const orgId = form.watch("organization_id");
@@ -346,12 +372,23 @@ export function DealDialog({
           <Field label="Value (USD)" error={errors.value?.message}>
             <input className="input mono" inputMode="decimal" placeholder="48,200" {...form.register("value")} />
           </Field>
-          <Field label="Probability (%)" error={errors.probability?.message}>
-            <input className="input mono" inputMode="numeric" {...form.register("probability")} />
+          <Field label="Probability (%)" error={errors.probability?.message} hint={stageChanged ? "Set by the new stage. Change it after saving." : undefined}>
+            <input className="input mono" inputMode="numeric" readOnly={stageChanged} {...form.register("probability")} />
           </Field>
         </div>
-        <Field label="Close date" optional error={errors.close_date?.message} hint="Expected, or actual once won or lost.">
-          <input className="input" type="date" {...form.register("close_date")} />
+        <Field
+          label="Close date"
+          optional
+          error={errors.close_date?.message}
+          hint={
+            closing
+              ? "Today, because the deal is closing. Change it after saving."
+              : stageChanged
+                ? "Kept while the stage changes. Change it after saving."
+                : "Expected, or actual once won or lost."
+          }
+        >
+          <input className="input" type="date" readOnly={stageChanged} {...form.register("close_date")} />
         </Field>
         <FormFooter saving={create.isPending || update.isPending} formError={formError} onCancel={() => onOpenChange(false)} label={record ? "Save changes" : "Add deal"} />
       </form>

@@ -71,3 +71,18 @@ test("deleting a contact keeps its deals, with no main contact", async ({ page }
   await page.getByRole("row", { name: /Route planning licence/ }).click();
   await expect(page.getByText("No main contact")).toBeVisible();
 });
+
+test("sort contacts by name, both ways (spec 6)", async ({ page }) => {
+  const contacts: { name: string }[] = await (await page.request.get("/api/contacts")).json();
+  const names = contacts.map((c) => c.name).sort((a, b) => a.localeCompare(b));
+  await page.goto("/contacts");
+  await page.getByRole("button", { name: /^Name/ }).click();
+  const first = page.getByRole("row").nth(1);
+  // One click sorts one way, the next the other: the first row swaps between the two ends.
+  const ends = [names[0], names[names.length - 1]];
+  await expect(first).toContainText(new RegExp(`${ends[0]}|${ends[1]}`));
+  const firstText = (await first.textContent()) ?? "";
+  const other = firstText.includes(ends[0]) ? ends[1] : ends[0];
+  await page.getByRole("button", { name: /^Name/ }).click();
+  await expect(page.getByRole("row").nth(1)).toContainText(other);
+});
